@@ -204,12 +204,12 @@ export function DosyadanOkuPage({ companies, branches, bankAccounts, agencyList,
         brut_prim: 'Brüt Prim',
         bitis_tarihi: 'Bitiş Tarihi',
         tanzim_tarihi: 'Tanzim Tarihi',
-        acente: 'Acente',
+        agency_id: 'Acente',
       };
       const missing = (Object.keys(missingLabels) as (keyof PolicyFormState)[]).filter(key => {
         if (key === 'sigorta_turu') return !baseForm.sigorta_turu;
         if (key === 'sigorta_sirketi') return !baseForm.sigorta_sirketi;
-        if (key === 'acente') return !baseForm.agency_id;
+        if (key === 'agency_id') return !baseForm.agency_id;
         const val = baseForm[key] as string;
         return !val || val.trim() === '';
       }).map(key => missingLabels[key]);
