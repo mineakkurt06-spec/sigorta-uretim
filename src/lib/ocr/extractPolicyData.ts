@@ -36,7 +36,6 @@ export type ExtractedPolicyData = {
   sigortaSirketi: string | null;
   musteriAdi: string | null;
   policeNo: string | null;
-  belgeSeriNo: string | null;
   plaka: string | null;
   sigortaTuru: string | null;
   bitisTarihi: string | null;
@@ -63,10 +62,6 @@ const responseSchema = {
     policeNo: {
       type: Type.STRING,
       description: 'Ana poliçe numarası (yenileme/zeyil ek numarası değil). Bu bir KODDUR — en az 5 rakam/harf içeren alfanümerik bir koddur. "Detaylar", "bilgiler", "açıklama" gibi Türkçe kelimeler DEĞİL. Belgede "Poliçe No: 12345678" gibi bir alanda bulunur. Belgede net bir poliçe numarası görmüyorsan boş string döndür.',
-    },
-    belgeSeriNo: {
-      type: Type.STRING,
-      description: 'Poliçe belgesinin seri numarası (belge seri no). Genellikle 2 harf + 6 rakam formatındadır. Belgede yoksa boş string döndür.',
     },
     plaka: {
       type: Type.STRING,
@@ -103,7 +98,6 @@ const FIELD_LABELS: Record<keyof Omit<ExtractedPolicyData, 'rawText' | 'missingF
   sigortaSirketi: 'Sigorta Şirketi',
   musteriAdi: 'Müşteri Adı',
   policeNo: 'Poliçe No',
-  belgeSeriNo: 'Belge Seri No',
   plaka: 'Plaka',
   sigortaTuru: 'Sigorta Türü',
   bitisTarihi: 'Bitiş Tarihi',
@@ -334,7 +328,6 @@ function buildPrompt(): string {
 - sigortaSirketi: Poliçeyi düzenleyen ASIL sigorta şirketi. Belgenin logosundan, antetinden veya imza bloğundan al. TRAMER/geçmiş poliçe bilgileri alanındaki "Ö. SİGORTA ŞİRKETİ" veya "ÖNCEKİ ACENTE" gibi bilgilerle KARIŞTIRMA — bunlar önceki poliçeye aittir. Belgede net bir sigorta şirketi adı görmüyorsan boş string döndür.
 - musteriAdi: Sigortalı / sigorta ettiren kişinin adı soyadı veya unvanı. Belgede şu etiketlerden birinin yanında olabilir: "Sigortalı", "Sigorta Ettiren", "Müşteri Adı", "Ad Soyad", "Adı Soyadı", "Ünvan", "Unvan". Kişi/tüzel kişi adını tam olarak al. Belgede yoksa boş string döndür.
 - policeNo: Ana poliçe numarası (zeyil/yenileme ek numarası değil). Bu bir KODDUR — en az 5 rakam/harf içeren alfanümerik bir koddur. "Detaylar", "bilgiler", "açıklama" gibi normal kelimeler DEĞİL. Belgede "Poliçe No" etiketinin yanında bulunur. Net bir poliçe numarası göremiyorsan boş string döndür.
-- belgeSeriNo: Poliçe belgesinin seri numarası (belge seri no). Genellikle 2 harf + 6 rakam formatındadır. Belgede yoksa boş string döndür.
 - plaka: Araç plakası. Belgede yoksa boş string döndür.
 - sigortaTuru: Poliçenin branşı/türü. Belge trafik sigortası ise "TRAFİK SİGORTASI", kasko ise "KASKO", DASK ise "DASK", konut ise "KONUT SİGORTASI", hayat ise "Hayat Sigortası", ferdi kaza ise "FERDİ KAZA", İMM ise "İMM" vb. döndür. Hiçbiri net şekilde uymuyorsa "DİĞER" döndür. Belgede net bir sigorta türü görmüyorsan boş string döndür.
 - bitisTarihi: Poliçe bitiş tarihi. YYYY-MM-DD formatında döndür. Belgede yoksa boş string döndür.
@@ -348,10 +341,8 @@ function isValidPoliceNo(s: string | null): string | null {
   if (!s) return null;
   const trimmed = s.trim();
   if (!trimmed) return null;
-  // Must contain at least 4 digits to be a real policy number
   const digitCount = (trimmed.match(/\d/g) || []).length;
   if (digitCount < 4) return null;
-  // Clean: keep only alphanumeric and spaces
   const cleaned = trimmed.replace(/[^A-Z0-9]/gi, '');
   if (cleaned.length < 5) return null;
   return cleaned;
@@ -376,7 +367,6 @@ function parseGeminiResponse(text: string): ExtractedPolicyData {
     sigortaSirketi: strOrNull(parsed.sigortaSirketi),
     musteriAdi: strOrNull(parsed.musteriAdi),
     policeNo: isValidPoliceNo(strOrNull(parsed.policeNo)),
-    belgeSeriNo: strOrNull(parsed.belgeSeriNo),
     plaka: strOrNull(parsed.plaka),
     sigortaTuru: strOrNull(parsed.sigortaTuru),
     bitisTarihi: strOrNull(parsed.bitisTarihi),
@@ -490,28 +480,73 @@ function normalizeTrLower(s: string): string {
     .toLowerCase();
 }
 
-function parseAmount(s: string): number | null {
-  // Handle Turkish number format: "1.234,56" → 1234.56, also "1234,56" → 1234.56, "1234.56" → 1234.56
-  const cleaned = s.replace(/[^\d.,-]/g, '').trim();
-  if (!cleaned) return null;
-  // If both . and , present, assume . is thousands separator
-  if (cleaned.includes('.') && cleaned.includes(',')) {
-    return parseFloat(cleaned.replace(/\./g, '').replace(',', '.'));
-  }
-  // If only , present, assume decimal separator
-  if (cleaned.includes(',') && !cleaned.includes('.')) {
-    return parseFloat(cleaned.replace(',', '.'));
-  }
-  const n = parseFloat(cleaned);
-  return isNaN(n) ? null : n;
-}
-
 function parseDateToISO(s: string): string | null {
-  // Try GG.AA.YYYY, GG/AA/YYYY, GG-AA-YYYY
   const m = s.match(/(\d{1,2})[.\/-](\d{1,2})[.\/-](\d{4})/);
   if (m) {
     const [, d, mo, y] = m;
     return `${y}-${mo.padStart(2, '0')}-${d.padStart(2, '0')}`;
+  }
+  return null;
+}
+
+function toUpperTr(s: string): string {
+  return s.toUpperCase()
+    .replace(/İ/g, 'I').replace(/Ş/g, 'S').replace(/Ğ/g, 'G')
+    .replace(/Ç/g, 'C').replace(/Ü/g, 'U').replace(/Ö/g, 'O');
+}
+
+function extractAmountNearLabel(text: string, labels: string[]): string | null {
+  const lines = text.split(/\n/).map(l => l.trim()).filter(Boolean);
+  const amountPattern = '([\\d]{1,3}(?:[.,]\\d{3})*(?:[.,]\\d{2})?|[\\d.,]{3,})';
+  for (const label of labels) {
+    // Same-line: "Net Prim: 12.329,64"
+    const re = new RegExp(`(?:${label})\\s*[:.\\-]?\\s*${amountPattern}`, 'i');
+    const m = text.match(re);
+    if (m && m[1]) {
+      const val = m[1].trim();
+      if (/\d/.test(val) && val.length >= 2) return val;
+    }
+    // Next-line: label on one line, number on the next
+    for (let i = 0; i < lines.length - 1; i++) {
+      if (new RegExp(`^(?:${label})\\s*[:.\\-]?\\s*$`, 'i').test(normalizeTrLower(lines[i]))) {
+        const next = lines[i + 1].trim();
+        const valMatch = next.match(/^([\d]{1,3}(?:[.,]\d{3})*(?:[.,]\d{2})?|[\d.,]{3,})$/);
+        if (valMatch && valMatch[1] && /\d/.test(valMatch[1])) return valMatch[1].trim();
+      }
+    }
+  }
+  return null;
+}
+
+function extractNameNearLabel(text: string, labels: string[], minLen: number, maxLen: number): string | null {
+  const lines = text.split(/\n/).map(l => l.trim()).filter(Boolean);
+  const namePattern = `([A-Za-zÇĞİÖŞÜçğıöşü][\\wÇĞİÖŞÜçğıöşü\\s.&-]{${minLen - 1},${maxLen}})`;
+  for (const label of labels) {
+    // Same-line match
+    const re = new RegExp(`(?:${label})\\s*[:.\\-]?\\s*${namePattern}`, 'i');
+    const m = text.match(re);
+    if (m && m[1]) {
+      const name = m[1].trim();
+      if (!/^\d+$/.test(name) && /[A-Za-zÇĞİÖŞÜçğıöşü]/.test(name) && name.length >= minLen) {
+        // Reject if it looks like a common non-name word
+        const nameNorm = normalizeTrLower(name);
+        if (!['sigorta', 'police', 'acente', 'prim', 'tutar', 'tarih', 'belge'].includes(nameNorm)) {
+          return name;
+        }
+      }
+    }
+    // Next-line match
+    for (let i = 0; i < lines.length - 1; i++) {
+      if (new RegExp(`^(?:${label})\\s*[:.\\-]?\\s*$`, 'i').test(normalizeTrLower(lines[i]))) {
+        const next = lines[i + 1].trim();
+        if (next.length >= minLen && /[A-Za-zÇĞİÖŞÜçğıöşü]/.test(next) && !/^\d+$/.test(next)) {
+          const nextNorm = normalizeTrLower(next);
+          if (!['sigorta', 'police', 'acente', 'prim', 'tutar', 'tarih', 'belge'].includes(nextNorm)) {
+            return next;
+          }
+        }
+      }
+    }
   }
   return null;
 }
@@ -521,132 +556,135 @@ function extractFieldsWithRegex(text: string): ExtractedPolicyData {
   const fullText = text;
   const norm = normalizeTrLower(fullText);
 
-  // Plaka: "34 ABC 123" or "34ABC123" or similar Turkish plate patterns
+  // Plaka: Turkish plate — Tesseract may output lowercase, extra/no spaces
   let plaka: string | null = null;
-  const plateMatch = fullText.match(/\b(\d{2})\s*([A-Z]{1,3})\s*(\d{2,4})\b/i);
+  const plateMatch = fullText.match(/\b(\d{2})\s*([A-Za-zÇĞİÖŞÜçğıöşü]{1,3})\s*(\d{2,4})\b/);
   if (plateMatch) {
-    plaka = `${plateMatch[1]} ${plateMatch[2].toUpperCase()} ${plateMatch[3]}`;
+    plaka = `${plateMatch[1]} ${toUpperTr(plateMatch[2])} ${plateMatch[3]}`;
+  }
+  if (!plaka) {
+    for (const line of lines) {
+      const lm = line.match(/^(\d{2})\s*([A-Za-zÇĞİÖŞÜçğıöşü]{1,3})\s*(\d{2,4})$/);
+      if (lm) { plaka = `${lm[1]} ${toUpperTr(lm[2])} ${lm[3]}`; break; }
+    }
   }
 
-  // Police No: look for "poliçe no" followed by alphanumeric code (must contain at least one digit)
+  // Police No
   let policeNo: string | null = null;
-  const policeMatch = fullText.match(/(?:poli[çc]e\s*(?:no|numaras[ıi])?|policeno)\s*[:.]?\s*((?=[A-Z0-9\s]*\d)[A-Z0-9\s]{5,25})/i);
+  const policeMatch = fullText.match(/(?:poli[çc]e\s*(?:no|numaras[ıi])?|policeno)\s*[:.]?\s*((?=[A-Za-z0-9\s]*\d)[A-Za-z0-9\s]{5,25})/i);
   if (policeMatch) policeNo = policeMatch[1].replace(/\s+/g, '').trim();
+  if (!policeNo) {
+    for (let i = 0; i < lines.length - 1; i++) {
+      if (/poli[çc]e\s*(?:no|numaras[ıi])?\s*[:.]?\s*$/i.test(normalizeTrLower(lines[i]))) {
+        const next = lines[i + 1].replace(/\s+/g, '').trim();
+        if (next.length >= 5 && /\d/.test(next) && /^[A-Za-z0-9]+$/.test(next)) { policeNo = next; break; }
+      }
+    }
+  }
+  if (policeNo) {
+    const digitCount = (policeNo.match(/\d/g) || []).length;
+    if (digitCount < 4) policeNo = null;
+  }
 
-  // Belge Seri No: "belge seri no" followed by 2 letters + digits
-  let belgeSeriNo: string | null = null;
-  const belgeMatch = fullText.match(/(?:belge\s*seri\s*(?:no|numaras[ıi])?|belgeseri)\s*[:.]?\s*([A-Z]{1,3}\s*\d{4,8})/i);
-  if (belgeMatch) belgeSeriNo = belgeMatch[1].replace(/\s+/g, ' ').trim();
-
-  // Bitiş tarihi: "bitiş tarihi" followed by date, or just find dates
+  // Bitiş tarihi
   let bitisTarihi: string | null = null;
-  const bitisMatch = fullText.match(/(?:bi[ti]i[sş]\s*tarih(?:i)?)\s*[:.]?\s*(\d{1,2}[.\/-]\d{1,2}[.\/-]\d{4})/i);
-  if (bitisMatch) {
-    bitisTarihi = parseDateToISO(bitisMatch[1]);
+  const bitisMatch = fullText.match(/(?:bi[ti]i[sş]\s*tarih(?:i)?|vade\s*sonu|poli[çc]e\s*sonu)\s*[:.]?\s*(\d{1,2}[.\/-]\d{1,2}[.\/-]\d{4})/i);
+  if (bitisMatch) bitisTarihi = parseDateToISO(bitisMatch[1]);
+  if (!bitisTarihi) {
+    for (let i = 0; i < lines.length - 1; i++) {
+      if (/(?:bi[ti]i[sş]\s*tarih|vade\s*sonu|poli[çc]e\s*sonu)\s*[:.]?\s*$/i.test(normalizeTrLower(lines[i]))) {
+        const next = lines[i + 1].trim();
+        const dm = next.match(/(\d{1,2}[.\/-]\d{1,2}[.\/-]\d{4})/);
+        if (dm) { bitisTarihi = parseDateToISO(dm[1]); if (bitisTarihi) break; }
+      }
+    }
   }
   if (!bitisTarihi) {
-    // Find the latest date in the text (often the bitiş tarihi)
     const allDates = [...fullText.matchAll(/(\d{1,2}[.\/-]\d{1,2}[.\/-]\d{4})/g)];
-    if (allDates.length > 0) {
-      // Try to find one near "bitiş" or take the last date
-      for (const d of allDates) {
-        const iso = parseDateToISO(d[1]);
-        if (iso) {
-          const year = parseInt(iso.split('-')[0]);
-          if (year >= new Date().getFullYear()) {
-            bitisTarihi = iso;
-            break;
-          }
-        }
-      }
-      if (!bitisTarihi) {
-        const last = allDates[allDates.length - 1];
-        bitisTarihi = parseDateToISO(last[1]);
+    for (const d of allDates) {
+      const iso = parseDateToISO(d[1]);
+      if (iso) {
+        const year = parseInt(iso.split('-')[0]);
+        if (year >= new Date().getFullYear()) { bitisTarihi = iso; break; }
       }
     }
+    if (!bitisTarihi && allDates.length > 0) bitisTarihi = parseDateToISO(allDates[allDates.length - 1][1]);
   }
 
-  // Prim amounts: look for various labels
-  let netPrim: string | null = null;
-  let brutPrim: string | null = null;
-  const netPrimLabels = ['net\s*prim\s*tutar[ıi]?', 'net\s*prim', 'net'];
-  for (const label of netPrimLabels) {
-    const re = new RegExp(`(?:${label})\s*[:\-]?\s*([\d.,]+)`, 'i');
-    const m = fullText.match(re);
-    if (m && m[1]) { netPrim = m[1].trim(); if (netPrim) break; }
-  }
-  const brutPrimLabels = [
-    'br[uü]t\s*prim', 'toplam\s*prim', '[oö]denecek\s*prim',
-    'genel\s*toplam', 'toplam\s*tutar', 'toplam', 'br[uü]t',
-  ];
-  for (const label of brutPrimLabels) {
-    const re = new RegExp(`(?:${label})\s*[:\-]?\s*([\d.,]+)`, 'i');
-    const m = fullText.match(re);
-    if (m && m[1]) { brutPrim = m[1].trim(); if (brutPrim) break; }
-  }
+  // Prim amounts
+  const netPrim = extractAmountNearLabel(fullText, ['net\\s*prim\\s*tutar[ıi]?', 'net\\s*prim', 'net\\s*[:\\-]']);
+  const brutPrim = extractAmountNearLabel(fullText, [
+    'br[uü]t\\s*prim', 'toplam\\s*prim', '[oö]denecek\\s*prim',
+    'genel\\s*toplam', 'toplam\\s*tutar', 'br[uü]t\\s*[:\\-]',
+  ]);
 
-  // Sigorta türü: detect from text
+  // Sigorta türü
   let sigortaTuru: string | null = null;
-  if (norm.includes('trafik')) sigortaTuru = 'TRAFİK SİGORTASI';
-  else if (norm.includes('kasko')) sigortaTuru = 'KASKO';
-  else if (norm.includes('dask')) sigortaTuru = 'DASK';
-  else if (norm.includes('konut')) sigortaTuru = 'KONUT SİGORTASI';
-  else if (norm.includes('hayat') && !norm.includes('ferdi')) sigortaTuru = 'Hayat Sigortası';
-  else if (norm.includes('ferdi') && norm.includes('kaza')) sigortaTuru = 'FERDİ KAZA';
-  else if (norm.includes('imm')) sigortaTuru = 'İMM';
-  else if (norm.includes('seyahat')) sigortaTuru = 'SEYEHAT SAĞLIK SİGORTASI';
-  else if (norm.includes('yesil') && norm.includes('kart')) sigortaTuru = 'YEŞİL KART';
+  const turMap: [string[], string][] = [
+    [['trafik'], 'TRAFİK SİGORTASI'],
+    [['kasko'], 'KASKO'],
+    [['dask'], 'DASK'],
+    [['konut'], 'KONUT SİGORTASI'],
+    [['hayat'], 'Hayat Sigortası'],
+    [['ferdi', 'kaza'], 'FERDİ KAZA'],
+    [['seyahat'], 'SEYAHAT SAĞLIK SİGORTASI'],
+    [['yesil', 'kart'], 'YEŞİL KART'],
+    [['is', 'yeri'], 'İŞ YERİ SİGORTASI'],
+    [['tarim', 'tarsim'], 'TARSİM'],
+  ];
+  for (const [keywords, label] of turMap) {
+    if (keywords.every(k => norm.includes(normalizeTrLower(k)))) { sigortaTuru = label; break; }
+  }
+  if (!sigortaTuru) {
+    if (/\bimm\b/i.test(fullText)) sigortaTuru = 'İMM';
+    else if (/\bdask\b/i.test(fullText)) sigortaTuru = 'DASK';
+  }
 
-  // Sigorta şirketi: look for known company names in text
+  // Sigorta şirketi
   let sigortaSirketi: string | null = null;
   const knownCompanies = [
-    'Anadolu', 'Türkiye Sigorta', 'Turkiye Sigorta', 'Allianz', 'AXA', 'Zurich', 'Mapfre',
-    'Sompo', 'Aksigorta', 'AgeSA', 'HDI', 'Quick', 'Ray', 'Boyut', 'Doğa', 'Ethica',
-    'Generali', 'Metlife', 'Berea', 'Lucky', 'Magdeburger', 'Zurich', 'Corealidade',
-    'Howden', 'Chubb', 'BNP', 'Cardif', 'NeoHüviyet', 'Türkiye Sigorta Birliği',
-    'Groupama', 'QNB', 'Albaraka', 'Vakıf', 'Hekim', 'Surasra', 'Demir',
-    'AIG', 'TURK NIPON', 'GIG', 'SABB Takaful', 'Saudi',
+    'Anadolu Sigorta', 'Anadolu', 'Türkiye Sigorta', 'Turkiye Sigorta', 'Allianz', 'AXA',
+    'Zurich', 'Mapfre', 'Sompo', 'Aksigorta', 'Ak Sigorta', 'AgeSA', 'Agesa',
+    'HDI', 'Quick Sigorta', 'Quick', 'Ray Sigorta', 'Ray', 'Boyut', 'Doğa Sigorta',
+    'Doğa', 'Ethica', 'Generali', 'Metlife', 'Berea', 'Lucky', 'Magdeburger',
+    'Corealidade', 'Howden', 'Chubb', 'BNP', 'Cardif', 'NeoHüviyet', 'Groupama',
+    'QNB', 'Albaraka', 'Vakıf', 'Hekim', 'Surasra', 'Demir', 'AIG',
+    'TURK NIPON', 'GIG', 'SABB Takaful', 'Saudi', 'Türkiye Sigorta Birliği',
+    'Sompo Japan', 'Nippon', 'Gulf Sigorta', 'Gulf', 'Ziraat Sigorta',
+    'Halk Sigorta', 'Eureko', 'Pramer', 'Fiba', 'Crawford', 'Willis',
+    'Marsh', 'Aon',
   ];
   for (const c of knownCompanies) {
-    if (norm.includes(normalizeTrLower(c))) {
-      sigortaSirketi = c;
-      break;
-    }
-  }
-
-  // Müşteri adı: look for various labels followed by a name
-  let musteriAdi: string | null = null;
-  const customerLabels = [
-    'sigortal[ıi]', 'sigorta\s*ettiren', 'm[uü]steri\s*ad[ıi]',
-    'ad\s*soyad', 'ad[ıi]\s*soyad[ıi]', '[uü]nvan', 'unvan',
-  ];
-  for (const label of customerLabels) {
-    const re = new RegExp(`(?:${label})\s*[:\-]?\s*([A-ZÇĞİÖŞÜ][\wÇĞİÖŞÜçğıöşü\s.&-]{2,60})`, 'i');
-    const m = fullText.match(re);
-    if (m && m[1]) {
-      const name = m[1].trim();
-      // Reject if it looks like a number or code, not a name
-      if (!/^\d+$/.test(name) && /[A-ZÇĞİÖŞÜa-zçğıöşü]/.test(name)) {
-        musteriAdi = name;
-        break;
+    const cNorm = normalizeTrLower(c);
+    if (c.length <= 4) {
+      if (new RegExp(`\\b${cNorm.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(norm)) {
+        sigortaSirketi = c; break;
       }
+    } else {
+      if (norm.includes(cNorm)) { sigortaSirketi = c; break; }
     }
   }
 
-  // Acente: look for various labels followed by name
-  let acente: string | null = null;
-  const acenteLabels = ['acente\s*[uü]nvan[ıi]?', 'acente\s*ad[ıi]?', 'acente', 'broker'];
-  for (const label of acenteLabels) {
-    const re = new RegExp(`(?:${label})\s*[:\-]?\s*([A-ZÇĞİÖŞÜ][\wÇĞİÖŞÜçğıöşü\s.&-]{2,50})`, 'i');
-    const m = fullText.match(re);
-    if (m && m[1]) { acente = m[1].trim(); break; }
-  }
+  // Müşteri adı
+  const musteriAdi = extractNameNearLabel(fullText, [
+    'sigortal[ıi]\\s*(?:ad[ıi]?|ad[ıi]?\\s*soyad[ıi]?)?',
+    'sigorta\\s*ettiren',
+    'm[uü]steri\\s*ad[ıi]?',
+    'ad\\s*soyad',
+    'ad[ıi]\\s*soyad[ıi]?',
+    '[uü]nvan',
+    'unvan',
+  ], 3, 60);
+
+  // Acente
+  const acente = extractNameNearLabel(fullText, [
+    'acente\\s*[uü]nvan[ıi]?', 'acente\\s*ad[ıi]?', 'acente', 'broker',
+  ], 3, 50);
 
   return {
     sigortaSirketi,
     musteriAdi,
     policeNo,
-    belgeSeriNo,
     plaka,
     sigortaTuru,
     bitisTarihi,
@@ -666,45 +704,37 @@ export async function extractPolicyData(file: File): Promise<ExtractedPolicyData
 
   const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
 
-  // PDF: try text layer first, then page images, then Tesseract
   if (isPdf) {
     let bestResult: ExtractedPolicyData | null = null;
     let bestMethod = '';
     let rawTextSnippet = '';
 
-    // Step 1: try extracting real text from PDF
     const textLayer = await extractPdfTextLayer(file);
     if (textLayer && textLayer.length > 30) {
       rawTextSnippet = textLayer.slice(0, 500);
-      // Try Gemini with text
       const geminiResult = await callGeminiWithText(ai, textLayer);
       if (geminiResult) {
         const merged = mergeMissingFields(geminiResult, textLayer);
         bestResult = merged;
         bestMethod = 'PDF metin + Gemini';
         const missing = computeMissingFields(merged);
-        console.debug('[OCR] PDF text-layer + Gemini succeeded, missing:', missing);
         if (missing.length === 0) {
           return { ...merged, rawText: rawTextSnippet, missingFields: missing, extractionMethod: bestMethod };
         }
       }
-      // Gemini failed but we have text — use regex
       if (!bestResult) {
         const regexResult = extractFieldsWithRegex(textLayer);
         if (Object.values(regexResult).some(v => v !== null)) {
           bestResult = regexResult;
           bestMethod = 'PDF metin + desen';
-          console.debug('[OCR] PDF text-layer + regex fallback');
         }
       }
     }
 
-    // Step 2: render PDF pages to images (if still missing fields)
     if (!bestResult || computeMissingFields(bestResult).length > 0) {
       try {
         const pages = await renderPdfPagesToImages(file);
         if (pages.length > 0) {
-          // Try Gemini with first page image
           const geminiResult = await callGeminiWithImage(ai, pages[0]);
           if (geminiResult) {
             if (bestResult) {
@@ -721,13 +751,11 @@ export async function extractPolicyData(file: File): Promise<ExtractedPolicyData
               bestResult = geminiResult;
               bestMethod = 'PDF görüntü + Gemini';
             }
-            console.debug('[OCR] PDF image + Gemini, missing:', bestResult ? computeMissingFields(bestResult) : 'all');
             if (bestResult && computeMissingFields(bestResult).length === 0) {
               return { ...bestResult, missingFields: [], extractionMethod: bestMethod };
             }
           }
 
-          // Try Gemini with all pages
           if (bestResult && computeMissingFields(bestResult).length > 0 && pages.length > 1) {
             const allPagesText = await tryGeminiModels(
               ai,
@@ -754,16 +782,13 @@ export async function extractPolicyData(file: File): Promise<ExtractedPolicyData
                 bestResult = multiResult;
                 bestMethod = 'PDF çok sayfa + Gemini';
               }
-              console.debug('[OCR] PDF multi-page + Gemini, missing:', bestResult ? computeMissingFields(bestResult) : 'all');
               if (bestResult && computeMissingFields(bestResult).length === 0) {
                 return { ...bestResult, missingFields: [], extractionMethod: bestMethod };
               }
             }
           }
 
-          // Tesseract on page images to fill remaining gaps
           if (bestResult && computeMissingFields(bestResult).length > 0) {
-            console.debug('[OCR] PDF fields missing, running Tesseract on pages');
             const pageDataUrls = await renderPdfPagesToDataUrls(file);
             let fullText = '';
             for (const dataUrl of pageDataUrls) {
@@ -833,16 +858,13 @@ export async function extractPolicyData(file: File): Promise<ExtractedPolicyData
     throw new OcrError('HEIC_UNSUPPORTED', 'HEIC dosya dönüştürülemedi. Lütfen JPEG veya PDF yükleyin.');
   }
 
-  // Preprocess image
   let imageData: { data: string; mimeType: string };
   let dataUrlForTesseract: string;
   try {
     imageData = await imageFileToProcessedBase64(imageFile);
-    // For Tesseract we need a data URL
     dataUrlForTesseract = `data:image/jpeg;base64,${imageData.data}`;
   } catch (err) {
     if (err instanceof OcrError) throw err;
-    // Fallback: send raw file
     imageData = await fileToBase64(imageFile);
     dataUrlForTesseract = await imageToCanvasDataUrl(imageFile).catch(() => `data:${imageData.mimeType};base64,${imageData.data}`);
   }
@@ -856,7 +878,6 @@ export async function extractPolicyData(file: File): Promise<ExtractedPolicyData
     bestResult = geminiResult;
     bestMethod = 'Görüntü + Gemini';
     const missing = computeMissingFields(geminiResult);
-    console.debug('[OCR] Image + Gemini succeeded, missing:', missing);
     if (missing.length === 0) {
       return { ...geminiResult, missingFields: missing, extractionMethod: bestMethod };
     }
@@ -869,7 +890,6 @@ export async function extractPolicyData(file: File): Promise<ExtractedPolicyData
       const geminiRaw = await callGeminiWithImage(ai, rawData);
       if (geminiRaw) {
         const rawMissing = computeMissingFields(geminiRaw);
-        console.debug('[OCR] Raw image + Gemini succeeded, missing:', rawMissing);
         if (!bestResult || rawMissing.length < computeMissingFields(bestResult).length) {
           bestResult = geminiRaw;
           bestMethod = 'Ham görüntü + Gemini';
@@ -886,7 +906,6 @@ export async function extractPolicyData(file: File): Promise<ExtractedPolicyData
   // Step 3: Tesseract OCR to fill missing fields (or as full fallback)
   const hasMissing = !bestResult || computeMissingFields(bestResult).length > 0;
   if (hasMissing) {
-    console.debug('[OCR] Fields missing, running Tesseract to fill gaps');
     let tesseractText = '';
     try {
       tesseractText = await tesseractRecognize(dataUrlForTesseract);
@@ -901,12 +920,10 @@ export async function extractPolicyData(file: File): Promise<ExtractedPolicyData
     }
 
     if (tesseractText.trim()) {
-      // Try Gemini with Tesseract text
       const geminiFromTesseract = await callGeminiWithText(ai, tesseractText);
       if (geminiFromTesseract) {
         const merged = mergeMissingFields(geminiFromTesseract, tesseractText);
         if (bestResult) {
-          // Merge bestResult with Tesseract results to fill gaps
           (Object.keys(merged) as (keyof ExtractedPolicyData)[]).forEach(key => {
             if (key === 'rawText' || key === 'missingFields' || key === 'extractionMethod') return;
             const bestVal = bestResult![key];
@@ -921,7 +938,6 @@ export async function extractPolicyData(file: File): Promise<ExtractedPolicyData
           bestMethod = 'Tesseract + Gemini';
         }
       } else {
-        // Regex fallback
         const regexResult = extractFieldsWithRegex(tesseractText);
         if (bestResult) {
           (Object.keys(regexResult) as (keyof ExtractedPolicyData)[]).forEach(key => {

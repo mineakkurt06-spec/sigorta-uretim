@@ -7,7 +7,6 @@ function computeMissingFields(data: ExtractedPolicyData): string[] {
     sigortaSirketi: 'Sigorta Şirketi',
     musteriAdi: 'Müşteri Adı',
     policeNo: 'Poliçe No',
-    belgeSeriNo: 'Belge Seri No',
     plaka: 'Plaka',
     sigortaTuru: 'Sigorta Türü',
     bitisTarihi: 'Bitiş Tarihi',

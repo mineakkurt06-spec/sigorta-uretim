@@ -10,7 +10,6 @@ export type PolicyFormState = {
   sigorta_sirketi: string;
   musteri_adi: string;
   police_no: string;
-  belge_seri_no: string;
   plaka: string;
   net_prim: string;
   brut_prim: string;
@@ -32,7 +31,6 @@ export const emptyPolicyFormState: PolicyFormState = {
   sigorta_sirketi: '',
   musteri_adi: '',
   police_no: '',
-  belge_seri_no: '',
   plaka: '',
   net_prim: '',
   brut_prim: '',
@@ -56,7 +54,6 @@ export function policyToFormState(policy?: Policy): PolicyFormState {
     sigorta_sirketi: policy.sigorta_sirketi || '',
     musteri_adi: policy.musteri_adi || '',
     police_no: policy.police_no || '',
-    belge_seri_no: policy.belge_seri_no || '',
     plaka: policy.plaka || '',
     net_prim: String(policy.net_prim || ''),
     brut_prim: String(policy.brut_prim || ''),
@@ -134,7 +131,6 @@ export function PolicyFormFields({
     update('sigorta_sirketi', data.sigortaSirketi || form.sigorta_sirketi);
     update('musteri_adi', data.musteriAdi || form.musteri_adi);
     update('police_no', data.policeNo || form.police_no);
-    update('belge_seri_no', data.belgeSeriNo || form.belge_seri_no);
     update('plaka', data.plaka || form.plaka);
     update('sigorta_turu', matchedBranch?.name || partialBranch?.name || data.sigortaTuru || form.sigorta_turu);
     update('branch_group', data.sigortaTuru ? branchGroup : form.branch_group);
@@ -152,7 +148,6 @@ export function PolicyFormFields({
     <label className="field">Sigorta Şirketi<select required value={form.sigorta_sirketi} onChange={e => update('sigorta_sirketi', e.target.value)} disabled={readOnly} className={inputCls}><option value="">Şirket seçin</option>{companies.map(c => <option key={c.id} value={c.name}>{c.name}</option>)}{form.sigorta_sirketi && !companies.some(c => c.name === form.sigorta_sirketi) ? <option value={form.sigorta_sirketi}>{form.sigorta_sirketi} (listede yok)</option> : null}</select></label>
     <label className="field">Müşteri Adı / Ünvan<input required value={form.musteri_adi} onChange={e => update('musteri_adi', e.target.value)} readOnly={readOnly} className={inputCls} /></label>
     <label className="field">Poliçe No<input value={form.police_no} onChange={e => update('police_no', e.target.value)} readOnly={readOnly} className={inputCls} /></label>
-    <label className="field">Belge Seri No<input value={form.belge_seri_no} onChange={e => update('belge_seri_no', e.target.value.toUpperCase().slice(0, 30))} placeholder="Örn: AB 123456" maxLength={30} readOnly={readOnly} className={inputCls} />{form.belge_seri_no && !/^[A-Z0-9 ]*$/.test(form.belge_seri_no) && <span className="text-xs text-red-500 mt-1 block">Sadece harf ve rakam girilebilir.</span>}</label>
     {dupError && <div className="md:col-span-2 xl:col-span-3 text-sm text-red-600 bg-red-50 rounded-lg p-3">{dupError}</div>}
     <label className="field">Plaka<input value={form.plaka} onChange={e => update('plaka', e.target.value.toUpperCase())} placeholder="34 ABC 123" readOnly={readOnly} className={inputCls} /></label>
     <label className="field">Branş Grubu<select value={form.branch_group} onChange={e => update('branch_group', e.target.value)} disabled={readOnly} className={inputCls}><option value="">Seçiniz</option><option value="OTO">OTO</option><option value="KONUT">KONUT</option><option value="HAYAT">HAYAT</option><option value="DIGER">DİĞER</option></select></label>

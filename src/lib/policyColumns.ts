@@ -3,7 +3,6 @@
 // payloads so Supabase doesn't reject the operation with a 42703 error.
 // Once the columns exist in the database, this list can be emptied.
 const MISSING_POLICY_COLUMNS = new Set([
-  'belge_seri_no',
   'durum',
   'iptal_tarihi',
   'iptal_nedeni',

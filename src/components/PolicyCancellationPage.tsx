@@ -40,7 +40,7 @@ export function PolicyCancellationPage({
 
   const searchResults = search
     ? activePolicies.filter(p =>
-        `${p.musteri_adi} ${p.police_no} ${p.belge_seri_no || ''} ${p.plaka}`.toLowerCase().includes(search.toLowerCase())
+        `${p.musteri_adi} ${p.police_no} ${p.plaka}`.toLowerCase().includes(search.toLowerCase())
       )
     : [];
 
@@ -73,7 +73,6 @@ export function PolicyCancellationPage({
     const reason = cancelReason === 'Diğer' ? otherReason : cancelReason;
     const payload = {
       ...form,
-      belge_seri_no: form.belge_seri_no.trim(),
       baslangic_tarihi: (() => { if (!form.bitis_tarihi) return ''; const d = new Date(`${form.bitis_tarihi}T00:00:00`); d.setDate(d.getDate() - 365); return d.toISOString().slice(0, 10); })(),
       net_prim: Number(String(form.net_prim).replace(',', '.')) || 0,
       brut_prim: Number(String(form.brut_prim).replace(',', '.')) || 0,
@@ -125,7 +124,7 @@ export function PolicyCancellationPage({
       <div className="card mb-5 overflow-hidden">
         <div className="teal-strip"><span>İptal Edilecek Poliçeyi Seç</span></div>
         <div className="p-5">
-          <div className="search max-w-xl"><Search size={16} /><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Poliçe no, müşteri adı, plaka veya belge seri no ile ara..." />{search && <button type="button" onClick={() => setSearch('')} className="text-slate-400 hover:text-slate-700" title="Temizle"><X size={16} /></button>}</div>
+          <div className="search max-w-xl"><Search size={16} /><input value={search} onChange={e => setSearch(e.target.value)} placeholder="Poliçe no, müşteri adı veya plaka ile ara..." />{search && <button type="button" onClick={() => setSearch('')} className="text-slate-400 hover:text-slate-700" title="Temizle"><X size={16} /></button>}</div>
           {search && searchResults.length > 0 && (
             <div className="mt-3 border border-slate-200 rounded-lg divide-y divide-slate-100 max-h-64 overflow-y-auto">
               {searchResults.map(p => (
