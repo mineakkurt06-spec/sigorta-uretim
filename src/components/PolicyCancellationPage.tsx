@@ -1,7 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Ban, Search, Undo2, X } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
-import { stripMissingColumns } from '@/lib/policyColumns';
 import { PolicyFormFields, policyToFormState, type Agency, type PolicyFormState } from '@/components/PolicyFormFields';
 import type { Policy, InsuranceCompany, InsuranceBranch, BankAccount } from '@/lib/types';
 
@@ -84,8 +83,7 @@ export function PolicyCancellationPage({
       iptal_net_prim: cancelNetPrim ? Number(String(cancelNetPrim).replace(',', '.')) : null,
       iptal_notu: cancelNote || null,
     };
-    const cleanPayload = stripMissingColumns(payload);
-    const result = await supabase.from('policies').update(cleanPayload).eq('id', selectedPolicy.id);
+    const result = await supabase.from('policies').update(payload).eq('id', selectedPolicy.id);
     setSaving(false);
     if (result.error) {
       console.error('Poliçe iptal hatası:', result.error);
@@ -98,7 +96,7 @@ export function PolicyCancellationPage({
 
   async function undoCancel(p: Policy) {
     if (!window.confirm('Bu poliçenin iptalini geri almak istediğinize emin misiniz?')) return;
-    const undoPayload = stripMissingColumns({
+    const undoPayload = {
       iptal: false,
       durum: 'aktif',
       iptal_tarihi: null,
@@ -106,7 +104,7 @@ export function PolicyCancellationPage({
       iade_tutari: null,
       iptal_net_prim: null,
       iptal_notu: null,
-    });
+    };
     const result = await supabase.from('policies').update(undoPayload).eq('id', p.id);
     if (result.error) { console.error('İptal geri alma hatası:', result.error); alert('İptal geri alınamadı: ' + result.error.message); }
     else refresh();
