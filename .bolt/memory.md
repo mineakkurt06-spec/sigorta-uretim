@@ -2,29 +2,31 @@
 
 ## Product intent & audience
 
-- Vite + React uygulaması; kullanıcı girişi (login), yeni hesap oluşturma ve şifre sıfırlama akışları içeriyor.
-- Kimlik doğrulama ve veri katmanı Supabase üzerinden yapılıyor.
+- Vite + React app with login, sign-up, and password-reset flows.
+- Authentication and data layer run on Supabase; app depends on connection credentials being injected at runtime.
 
 ## Brand personality & voice
 
-- (Henüz çıkarım yok)
+- (No inferences yet)
 
 ## Visual design & UX direction
 
-- Giriş ekranında "Yeni hesap oluştur" ve "Şifremi unuttum" seçenekleri mevcut; hata mesajları kullanıcıya uygulama içinde gösteriliyor.
+- Login screen offers "create account" and "forgot password" options; errors are surfaced in-app rather than via console only.
+- New pattern: when required external services are unreachable/missing config, render an informative full-screen state (e.g. "database connection missing" with guidance) instead of crashing or showing a blank page.
 
 ## Decisions, constraints & rationale
 
-- Supabase bağlantı bilgileri ortam değişkenlerinden okunuyor. Vite yalnızca `VITE_` önekli değişkenleri tarayıcıya ilettiği için, öneksiz (`SUPABASE_*`) verilmiş bağlantı değişkenleri tarayıcıya ulaşmıyor ve uygulama "supabaseUrl is required" hatasıyla boş sayfa açıyordu. Çözüm: bağlantı değişkenlerine `VITE_` öneki eklendi; önizleme artık açılıyor.
-- Uygulama kodu hem `VITE_SUPABASE_*` hem düz `SUPABASE_*` değişkenlerini okuyabiliyor; fakat tarayıcı tarafında yalnızca `VITE_` önekliler kullanılabilir.
-- Giriş formunda e-posta alanı otomatik normalize ediliyor (baş/son boşluk temizleme, büyük-küçük harf farkı kaldırma) — küçük yazım hatalarından kaynaklanan giriş hatalarını önlemek için.
-- Daha önce yaşanan giriş hatasının nedeni uygulama hatası değil, ilgili e-posta için Supabase'de kullanıcı kaydının bulunmamasıydı; çözüm yeni hesap oluşturmak oldu.
-- Şifreler güvenlik nedeniyle hiçbir koşulda görüntülenemez/geri alınamaz; yalnızca sıfırlama/yeniden oluşturma desteklenir. Şifreler, token'lar ve kurtarma kodları asla hafızaya kaydedilmez.
-- Tür kontrolü ve derleme temiz durumda tutuluyor.
+- Root cause of the blank preview: Supabase connection credentials were not reaching the browser; the client library threw on empty config and killed the whole React tree.
+- Fix applied in two layers: (1) app now handles missing connection info gracefully — renders a dedicated connection-missing screen instead of throwing; (2) credentials must be connected via the project's database settings (database icon) so the runtime injects them.
+- Code reads both `VITE_SUPABASE_*` and plain `SUPABASE_*` env vars, but only `VITE_`-prefixed values are available in the browser (Vite limitation).
+- Login form normalizes email input (trims whitespace, lowercases) to avoid typo-driven auth failures.
+- A prior login failure was caused by the account simply not existing in Supabase, not an app bug; resolution was sign-up.
+- Passwords are never displayable or recoverable; only reset/recreate is supported. Never store passwords, tokens, or recovery codes in memory.
+- Keep type-checking and builds clean after changes.
 
 ## Open questions & assumptions
 
-- İlgili e-posta için henüz Supabase hesabı oluşturulmamış varsayılıyor; "Yeni hesap oluştur" akışıyla aynı e-postayla kayıt yapılması bekleniyor.
-- "Şifremi unuttum" akışının ancak hesap oluşturulduktan sonra işlevsel olduğu varsayımı doğrulanmalı.
-- Supabase tarafında e-posta onayı (confirmed email) gereksiniminin açık olup olmadığı netleşmedi.
-- Ortam değişkenlerinin doğru önekle ayarlandığı doğrulanmalı; aksi halde bağlantı hataları tekrarlayabilir.
+- The relevant email likely has no Supabase account yet; expect sign-up via the "create account" flow before login works.
+- Verify whether the "forgot password" flow only works after the account exists.
+- Unconfirmed whether Supabase requires email confirmation before login.
+- Confirm credentials are connected via project database settings; if not, the connection-missing screen will keep showing.
