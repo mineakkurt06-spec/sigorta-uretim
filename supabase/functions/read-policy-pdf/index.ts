@@ -1,0 +1,112 @@
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",
+  "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Client-Info, Apikey",
+};
+
+function buildPrompt(): string {
+  return `Bu bir sigorta poliçesi belgesidir (metin tabanlı veya taranmış PDF olabilir). Aşağıdaki alanları belgeden çıkar ve SADECE şu anahtarlarla JSON döndür:
+- sigorta_sirketi: Poliçeyi düzenleyen ASIL sigorta şirketi. Logodan, antetten veya imza bloğundan al. Geçmiş/TRAMER bölümündeki önceki sigorta şirketiyle karıştırma.
+- musteri_adi: Sigortalı / sigorta ettiren adı soyadı veya ünvanı. "Sigortalı", "Sigorta Ettiren", "Müşteri", "Ad Soyad", "Ünvan" etiketlerinin yanında bulunur.
+- police_no: Ana poliçe numarası (zeyil/yenileme ek numarası değil). En az 5 karakterli alfanümerik koddur.
+- plaka: Araç plakası.
+- branch_group: Branş grubu. Trafik/Kasko/İMM/Ferdi Kaza/Yeşil Kart ise "OTO", Konut/DASK/İş Yeri ise "KONUT", Hayat ise "HAYAT", değilse "DIGER".
+- sigorta_turu: Poliçenin branşı/türü (örn "TRAFİK SİGORTASI", "KASKO", "DASK").
+- net_prim: Net prim tutarı. Türkçe sayı biçimini olduğu gibi yaz ("12.345,67" gibi).
+- brut_prim: Brüt prim / ödenecek toplam tutar. Türkçe sayı biçimini olduğu gibi yaz.
+- acente: Acente/broker adı ve varsa kodu.
+- uretim_tipi: İç üretim ise "ic", dış üretim ise "dis". Belgede belli değilse boş string.
+- baslangic_tarihi: Poliçe başlangıç (geçerlilik başlangıç) tarihi. GG.AA.YYYY formatında döndür.
+- bitis_tarihi: Poliçe bitiş (vade sonu) tarihi. GG.AA.YYYY formatında döndür.
+- tanzim_tarihi: Tanzim (düzenlenme) tarihi. GG.AA.YYYY formatında döndür.
+
+Önemli kurallar: Bir alan belgede yoksa veya emin değilsen boş string döndür, ASLA tahmin uydurma. Alan belgede varsa mutlaka doldur. Sadece JSON döndür, başka açıklama yazma.`;
+}
+
+Deno.serve(async (req: Request) => {
+  if (req.method === "OPTIONS") {
+    return new Response(null, { status: 200, headers: corsHeaders });
+  }
+
+  try {
+    if (req.method !== "POST") {
+      return new Response(JSON.stringify({ error: "Sadece POST istekleri kabul edilir." }), {
+        status: 405,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    const { fileBase64, mimeType } = await req.json() as { fileBase64?: string; mimeType?: string };
+    if (!fileBase64 || typeof fileBase64 !== "string" || fileBase64.length < 32) {
+      return new Response(JSON.stringify({ error: "PDF dosyası alınamadı. Lütfen dosyayı yeniden yükleyin." }), {
+        status: 400,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    const apiKey = Deno.env.get("GEMINI_API_KEY");
+    if (!apiKey) {
+      return new Response(JSON.stringify({ error: "GEMINI_API_KEY secret tanımlı değil. Proje ayarlarından bu secret'ı ekleyin." }), {
+        status: 500,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    const aiResp = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${apiKey}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contents: [
+            {
+              parts: [
+                { text: buildPrompt() },
+                { inlineData: { mimeType: mimeType || "application/pdf", data: fileBase64 } },
+              ],
+            },
+          ],
+          generationConfig: { responseMimeType: "application/json" },
+        }),
+      }
+    );
+
+    if (!aiResp.ok) {
+      const detail = (await aiResp.text()).slice(0, 400);
+      console.error("[read-policy-pdf] Gemini error:", aiResp.status, detail);
+      return new Response(JSON.stringify({ error: `Yapay zekâ servisi hata döndürdü (${aiResp.status}): ${detail}` }), {
+        status: 502,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    const aiData = await aiResp.json();
+    const text: string = aiData?.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text || "").join("") || "";
+    if (!text.trim()) {
+      return new Response(JSON.stringify({ error: "Yapay zekâ boş yanıt döndürdü. Belge okunabilir görünmüyor." }), {
+        status: 502,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(text);
+    } catch {
+      return new Response(JSON.stringify({ error: `Yanıt çözümlenemedi: ${text.slice(0, 200)}` }), {
+        status: 502,
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+      });
+    }
+
+    return new Response(JSON.stringify(parsed), {
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+  } catch (err) {
+    console.error("[read-policy-pdf] Unexpected error:", err);
+    return new Response(JSON.stringify({ error: err instanceof Error ? err.message : "Bilinmeyen sunucu hatası" }), {
+      status: 500,
+      headers: { ...corsHeaders, "Content-Type": "application/json" },
+    });
+  }
+});

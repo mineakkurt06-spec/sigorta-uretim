@@ -1,0 +1,2 @@
+[functions.read-policy-pdf]
+verify_jwt = true
