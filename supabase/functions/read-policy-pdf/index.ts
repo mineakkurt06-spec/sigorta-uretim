@@ -4,7 +4,9 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Client-Info, Apikey",
 };
 
-function buildPrompt(): string {
+type ReadType = 'policy' | 'receipt';
+
+function policyPrompt(): string {
   return `Bu bir sigorta poliçesi belgesidir (metin tabanlı veya taranmış PDF olabilir). Aşağıdaki alanları belgeden çıkar ve SADECE şu anahtarlarla JSON döndür:
 - sigorta_sirketi: Poliçeyi düzenleyen ASIL sigorta şirketi. Logodan, antetten veya imza bloğundan al. Geçmiş/TRAMER bölümündeki önceki sigorta şirketiyle karıştırma.
 - musteri_adi: Sigortalı / sigorta ettiren adı soyadı veya ünvanı. "Sigortalı", "Sigorta Ettiren", "Müşteri", "Ad Soyad", "Ünvan" etiketlerinin yanında bulunur.
@@ -23,6 +25,23 @@ function buildPrompt(): string {
 Önemli kurallar: Bir alan belgede yoksa veya emin değilsen boş string döndür, ASLA tahmin uydurma. Alan belgede varsa mutlaka doldur. Sadece JSON döndür, başka açıklama yazma.`;
 }
 
+function receiptPrompt(): string {
+  return `Bu bir sigorta ödeme makbuzu / kart tahsilat belgesidir (metin tabanlı veya taranmış PDF/görsel olabilir). Aşağıdaki alanları belgeden çıkar ve SADECE şu anahtarlarla JSON döndür:
+- sigortali: Sigortalının adı soyadı veya ünvanı.
+- sigorta_ettiren: Sigorta ettirenin adı soyadı veya ünvanı.
+- police_no: Ödemenin yapıldığı poliçe numarası. En az 5 karakterli alfanümerik koddur.
+- sigorta_sirketi: Poliçeyi düzenleyen sigorta şirketi.
+- odenen_tutar: Ödenen toplam tutar. Türkçe sayı biçimini olduğu gibi yaz ("1.234,56" gibi).
+- kart_sahibi: Ödemede kullanılan kartın sahibinin adı soyadı.
+- kart_bankasi: Kartın ait olduğu banka adı.
+- kart_tipi: Kart tipi: "Visa", "Mastercard" veya "Troy". Belirsizse boş string.
+- kart_son_hane: Kart numarasının SADECE SON 4 RAKAMI. Tam kart numarasını, son kullanma tarihini veya CVV'yi ASLA yazma — sadece son 4 rakamı döndür.
+- tanzim_tarihi: Makbuz/poliçe tanzim tarihi. GG.AA.YYYY formatında döndür.
+- bitis_tarihi: Poliçe bitiş tarihi. GG.AA.YYYY formatında döndür.
+
+Önemli kurallar: Bir alan belgede yoksa veya emin değilsen boş string döndür, ASLA tahmin uydurma. Tam kart numarası, CVV veya son kullanma tarihi ASLA çıktıya dahil edilmez. Sadece JSON döndür, başka açıklama yazma.`;
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") {
     return new Response(null, { status: 200, headers: corsHeaders });
@@ -36,9 +55,9 @@ Deno.serve(async (req: Request) => {
       });
     }
 
-    const { fileBase64, mimeType } = await req.json() as { fileBase64?: string; mimeType?: string };
+    const { fileBase64, mimeType, docType } = await req.json() as { fileBase64?: string; mimeType?: string; docType?: ReadType };
     if (!fileBase64 || typeof fileBase64 !== "string" || fileBase64.length < 32) {
-      return new Response(JSON.stringify({ error: "PDF dosyası alınamadı. Lütfen dosyayı yeniden yükleyin." }), {
+      return new Response(JSON.stringify({ error: "Dosya alınamadı. Lütfen dosyayı yeniden yükleyin." }), {
         status: 400,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
@@ -52,6 +71,8 @@ Deno.serve(async (req: Request) => {
       });
     }
 
+    const prompt = docType === 'receipt' ? receiptPrompt() : policyPrompt();
+
     const aiResp = await fetch(
       `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${apiKey}`,
       {
@@ -61,7 +82,7 @@ Deno.serve(async (req: Request) => {
           contents: [
             {
               parts: [
-                { text: buildPrompt() },
+                { text: prompt },
                 { inlineData: { mimeType: mimeType || "application/pdf", data: fileBase64 } },
               ],
             },
@@ -73,7 +94,7 @@ Deno.serve(async (req: Request) => {
 
     if (!aiResp.ok) {
       const detail = (await aiResp.text()).slice(0, 400);
-      console.error("[read-policy-pdf] Gemini error:", aiResp.status, detail);
+      console.error("[read-doc] Gemini error:", aiResp.status, detail);
       return new Response(JSON.stringify({ error: `Yapay zekâ servisi hata döndürdü (${aiResp.status}): ${detail}` }), {
         status: 502,
         headers: { ...corsHeaders, "Content-Type": "application/json" },
@@ -103,7 +124,7 @@ Deno.serve(async (req: Request) => {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   } catch (err) {
-    console.error("[read-policy-pdf] Unexpected error:", err);
+    console.error("[read-doc] Unexpected error:", err);
     return new Response(JSON.stringify({ error: err instanceof Error ? err.message : "Bilinmeyen sunucu hatası" }), {
       status: 500,
       headers: { ...corsHeaders, "Content-Type": "application/json" },
