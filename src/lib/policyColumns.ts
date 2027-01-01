@@ -33,6 +33,10 @@ const POLICY_COLUMNS = new Set([
   'iptal_notu',
   'iptal_net_prim',
   'customer_id',
+  'adres',
+  'komisyon',
+  'musavir',
+  'notlar',
   'user_id',
 ]);
 

@@ -10,6 +10,7 @@ function policyPrompt(): string {
   return `Bu bir sigorta poliçesi belgesidir (metin tabanlı veya taranmış PDF olabilir). Aşağıdaki alanları belgeden çıkar ve SADECE şu anahtarlarla JSON döndür:
 - sigorta_sirketi: Poliçeyi düzenleyen ASIL sigorta şirketi. Logodan, antetten veya imza bloğundan al. Geçmiş/TRAMER bölümündeki önceki sigorta şirketiyle karıştırma.
 - musteri_adi: Sigortalı / sigorta ettiren adı soyadı veya ünvanı. "Sigortalı", "Sigorta Ettiren", "Müşteri", "Ad Soyad", "Ünvan" etiketlerinin yanında bulunur.
+- adres: Müşterinin/sigorta ettirenin poliçede yazan açık adresi. Belgede yoksa boş string.
 - police_no: Ana poliçe numarası (zeyil/yenileme ek numarası değil). En az 5 karakterli alfanümerik koddur.
 - plaka: Araç plakası.
 - branch_group: Branş grubu. Trafik/Kasko/İMM/Ferdi Kaza/Yeşil Kart ise "OTO", Konut/DASK/İş Yeri ise "KONUT", Hayat ise "HAYAT", değilse "DIGER".
@@ -21,6 +22,7 @@ function policyPrompt(): string {
 - baslangic_tarihi: Poliçe başlangıç (geçerlilik başlangıç) tarihi. GG.AA.YYYY formatında döndür.
 - bitis_tarihi: Poliçe bitiş (vade sonu) tarihi. GG.AA.YYYY formatında döndür.
 - tanzim_tarihi: Tanzim (düzenlenme) tarihi. GG.AA.YYYY formatında döndür.
+- mustavir: Poliçede müşavir/danışman olarak belirtilen kişinin adı. Belgede yoksa boş string.
 
 Önemli kurallar: Bir alan belgede yoksa veya emin değilsen boş string döndür, ASLA tahmin uydurma. Alan belgede varsa mutlaka doldur. Sadece JSON döndür, başka açıklama yazma.`;
 }

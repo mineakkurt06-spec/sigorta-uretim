@@ -29,6 +29,10 @@ export type Policy = {
   iade_tutari?: number | null;
   iptal_notu?: string | null;
   iptal_net_prim?: number | null;
+  adres?: string | null;
+  komisyon?: number | null;
+  musavir?: string | null;
+  notlar?: string | null;
 };
 
 export type Customer = {

@@ -2,31 +2,34 @@
 
 ## Product intent & audience
 
-- Vite + React app with login, sign-up, and password-reset flows.
-- Authentication and data layer run on Supabase; app depends on connection credentials being injected at runtime.
+- Türkçe kullanılan bir sigorta acentesi yönetim uygulaması: poliçe üretim/iptal/zeyil kayıtları, müşteri ve acente yönetimi.
+- Kimlik doğrulama Supabase üzerinden; bağlantı bilgileri çalışma anında enjekte edilir (`.bolt/prompt` içindeki genel talimatlara ek olarak).
+- Ana modüller: Poliçeler listesi ve "Poliçe Ekle" (`/policeler/yeni`) formu; menü ve diğer sayfalar mevcut.
 
 ## Brand personality & voice
 
-- (No inferences yet)
+- Türkçe etiketler ve iş akışı dili; tarih biçimi gün.ay.yıl, tutarlar Türk formatı (1.234,56) ile gösterilir.
+- Form odaklı, iş uygulaması netliğinde sade iletişim.
 
 ## Visual design & UX direction
 
-- Login screen offers "create account" and "forgot password" options; errors are surfaced in-app rather than via console only.
-- New pattern: when required external services are unreachable/missing config, render an informative full-screen state (e.g. "database connection missing" with guidance) instead of crashing or showing a blank page.
+- "Poliçe Ekle" formu tam yeniden kuruldu; alan sırası: Kayıt Tipi (geniş seçim kutusu: Üretim, İptal, Ek Prim Zeyili, İadeden Zeyil, Primsiz Zeyil) → PDF okuma + QR → Şirket/Müşteri/Adres/Poliçe No/Plaka → Branş Grubu (Oto, Konut, İMM, Ferdi Kaza, Hayat) ve Sigorta Türü → Net/Brüt Prim, Acente → Üretim Tipi, Ödeme Durumu, Banka → Hesap Adı, Açıklama → Bitiş/Başlangıç/Tanzim Tarihi → Komisyon, Poliçe Durumu (varsayılan Aktif), Müşavir → Not → Poliçe Dosyası → Vazgeç/Kaydet.
+- Mevcut uygulama tasarım dili ve bileşenleri korundu; yalnızca bu sayfa değiştirildi.
+- PDF/görsel okunca alanlar otomatik dolar; okunamayan alan boş bırakılır ve elle doldurulabilir; kısmi veriyle kayıt yapılabilir.
+- Dosya yüklendiğinde otomatik olarak "Poliçe Dosyası" alanına eklenir, ikinci kez seçtirilmez.
 
 ## Decisions, constraints & rationale
 
-- Root cause of the blank preview: Supabase connection credentials were not reaching the browser; the client library threw on empty config and killed the whole React tree.
-- Fix applied in two layers: (1) app now handles missing connection info gracefully — renders a dedicated connection-missing screen instead of throwing; (2) credentials must be connected via the project's database settings (database icon) so the runtime injects them.
-- Code reads both `VITE_SUPABASE_*` and plain `SUPABASE_*` env vars, but only `VITE_`-prefixed values are available in the browser (Vite limitation).
-- Login form normalizes email input (trims whitespace, lowercases) to avoid typo-driven auth failures.
-- A prior login failure was caused by the account simply not existing in Supabase, not an app bug; resolution was sign-up.
-- Passwords are never displayable or recoverable; only reset/recreate is supported. Never store passwords, tokens, or recovery codes in memory.
-- Keep type-checking and builds clean after changes.
+- PDF okuma: dosya yüklenir, sonra LLM'e `file_urls` + `response_json_schema` ile gönderilir; taranmış PDF'ler de desteklenir. Bu akış için `GEMINI_API_KEY` secret'ı gereklidir; anahtar değeri asla bellekte veya kodda saklanmaz.
+- Türk tutar formatı (1.234,56) sayıya çevrilir; seçim kutularında okunan değer listedeki karşılığıyla eşleştirilir.
+- LLM'den veri uydurma yasak: PDF'de olmayan alan boş bırakılır.
+- Yeni alanlar (adres, komisyon, müşavir, not vb.) veritabanı tablolarına, mevcut kayıtlar silinmeden eklendi; tüm form alanları veritabanına kaydedilir.
+- Yalnızca `police-ekle` ekranı yeni formu kullanır; poliçe listesi, menü ve diğer sayfalar bozulmadı.
+- Type-check ve üretim derlemesi temiz tutulur (kalıcı kural).
+- Supabase bağlantı hatalarında tam ekran bilgilendirme gösterilir, uygulama çökmez; kimlik bilgileri yalnızca güvenli ayarlar üzerinden verilir.
 
 ## Open questions & assumptions
 
-- The relevant email likely has no Supabase account yet; expect sign-up via the "create account" flow before login works.
-- Verify whether the "forgot password" flow only works after the account exists.
-- Unconfirmed whether Supabase requires email confirmation before login.
-- Confirm credentials are connected via project database settings; if not, the connection-missing screen will keep showing.
+- `GEMINI_API_KEY` henüz tanımlı değil; PDF okuma için veritabanı ayarları → Secrets bölümüne eklenmesi bekleniyor (değer asla paylaşılmaz).
+- QR okuma akışının gerçek cihazlarda doğrulanması gerekebilir.
+- Zeyil türlerinin (ek prim, iadeden, primsız) veri modelinde ayrı alan mı yoksa kayıt tipi alanı mı olduğu tam netleşmedi.
