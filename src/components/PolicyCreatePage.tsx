@@ -184,7 +184,13 @@ export function PolicyCreatePage({
         },
         body: JSON.stringify({ fileBase64: base64, mimeType: file.type || 'application/pdf', docType: 'policy' }),
       });
-      const body = await response.json().catch(() => null) as ReadPolicyData | null;
+      const responseText = await response.text();
+      let body: ReadPolicyData | null = null;
+      try {
+        body = JSON.parse(responseText) as ReadPolicyData;
+      } catch {
+        if (!response.ok) throw new Error(responseText || `Belge okuma başarısız (${response.status}).`);
+      }
       if (!response.ok || !body || typeof body !== 'object' || 'error' in body) throw new Error(body?.error || `Belge okuma başarısız (${response.status}).`);
       const branchGroup = detectBranchGroup(body.branch_group || body.sigorta_turu || '');
       const company = matchOption(body.sigorta_sirketi || '', companies, item => item.name);

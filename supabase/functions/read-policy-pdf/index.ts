@@ -95,7 +95,14 @@ Deno.serve(async (req: Request) => {
     );
 
     if (!aiResp.ok) {
-      const detail = (await aiResp.text()).slice(0, 400);
+      const rawDetail = await aiResp.text();
+      let detail = rawDetail.slice(0, 1000);
+      try {
+        const parsedDetail = JSON.parse(rawDetail) as { error?: { message?: string; status?: string } };
+        detail = parsedDetail.error?.message || parsedDetail.error?.status || detail;
+      } catch {
+        // Keep the original response when the upstream service does not return JSON.
+      }
       console.error("[read-doc] Gemini error:", aiResp.status, detail);
       return new Response(JSON.stringify({ error: `Yapay zekâ servisi hata döndürdü (${aiResp.status}): ${detail}` }), {
         status: 502,
